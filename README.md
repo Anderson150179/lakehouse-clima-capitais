@@ -27,10 +27,10 @@ Uso pensado: priorizar capitais e meses de risco para defesa civil e para opera�
 
 ```
 API Open-Meteo
-   │  01_extracao_landing (1 execução por UF, for_each)
+   │  01_extracao_landing (widget uf: uma UF, lista ou TODAS)
    ▼
 /Volumes/<catalog>/bronze/landing/open_meteo/<UF>/<ano>/clima_<UF>_<ano>_extraido_<data>.json
-   │  02_bronze (Auto Loader, availableNow, 1 execução por UF)
+   │  02_bronze (Auto Loader, availableNow, um checkpoint por UF)
    ▼
 <catalog>.bronze.open_meteo_clima_raw       1 linha por arquivo (resposta crua + metadados)
    │  03_silver (explode, tipa, deduplica, escopo, qualidade, MERGE)
@@ -57,6 +57,9 @@ API Open-Meteo
 **Fatia (parâmetro da Bronze): UF.** É o recorte natural da API, já que cada chamada é feita para uma coordenada.
 Uma chamada por capital traz o ano inteiro (365 dias), então são 27 chamadas por execução. O widget `uf` define a
 pasta do landing, o checkpoint do Auto Loader e o valor da coluna `_uf`. A tabela Bronze é uma só para todas as fatias.
+O widget aceita uma UF, uma lista (`SP,RJ`) ou `TODAS`. A primeira versão do Job usava `for_each` com uma task por UF
+(27 na extração + 27 na Bronze), mas no Free Edition as tasks travavam depois de 15 a 19 iterações. Por isso o Job
+passa `uf = TODAS` e cada notebook percorre as fatias em sequência, com 3 s entre chamadas à API.
 
 **Total para conferência.** A Open-Meteo não tem endpoint `/count`. O total esperado é calculado pelo próprio pedido:
 `fim - início + 1` dias. A extração falha se a resposta tiver outro tamanho.
@@ -96,7 +99,7 @@ O resultado de cada execução fica em `silver.dq_resultados`.
 2. Rodar o Job pelo bundle: na Git folder, abrir `databricks.yml` → **Deploy** (target `dev`) → **Run** no Job
    `pipeline-clima-capitais`.
 3. Parâmetros do Job: `catalog` (padrão `clima_brasil`) e `ano` (padrão `2025`).
-   Parâmetro de task: `uf`, preenchido pelo `for_each` com as 27 UFs.
+   Parâmetro de task: `uf` (`TODAS` no Job; pode ser uma UF ou lista para reprocessar só algumas fatias).
 
 Também dá para rodar notebook a notebook, na ordem `00_setup` → `01` → `02` → `03` → `04`, usando os widgets.
 

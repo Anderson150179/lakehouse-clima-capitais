@@ -32,34 +32,24 @@ resources:
           notebook_task:
             notebook_path: ./notebooks/00_setup.py
 
-        # Uma execução da extração por UF (fatia). Parâmetro de task: uf.
+        # Extração e Bronze recebem a fatia como parâmetro de task (uf). TODAS = as 27 UFs
+        # em sequência dentro de uma task: no Free Edition, 27 tasks por camada (for_each)
+        # travavam a fila do serverless.
         - task_key: extracao_landing
           depends_on:
             - task_key: setup
-          for_each_task:
-            inputs: '["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"]'
-            concurrency: 2  # respeita o limite por minuto da Open-Meteo
-            task:
-              task_key: extracao_landing_uf
-              notebook_task:
-                notebook_path: ./notebooks/01_extracao_landing.py
-                base_parameters:
-                  uf: "{{input}}"
+          notebook_task:
+            notebook_path: ./notebooks/01_extracao_landing.py
+            base_parameters:
+              uf: TODAS
 
-        # Mesmo notebook Bronze para todas as fatias. concurrency 1 evita duas
-        # escritas criando a tabela Bronze ao mesmo tempo na primeira execução.
         - task_key: bronze
           depends_on:
             - task_key: extracao_landing
-          for_each_task:
-            inputs: '["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"]'
-            concurrency: 1
-            task:
-              task_key: bronze_uf
-              notebook_task:
-                notebook_path: ./notebooks/02_bronze.py
-                base_parameters:
-                  uf: "{{input}}"
+          notebook_task:
+            notebook_path: ./notebooks/02_bronze.py
+            base_parameters:
+              uf: TODAS
 
         - task_key: silver
           depends_on:
