@@ -59,17 +59,27 @@ params = {
 }
 
 
-def chamar_api(params, tentativas=5):
+def chamar_api(params, tentativas=6, prazo_total_s=300):
+    """GET com tempo limite por tentativa, nova tentativa em 429/5xx/timeout e prazo total."""
+    inicio_chamada = time.time()
     for i in range(tentativas):
-        resp = requests.get(API_URL, params=params, timeout=60)
-        if resp.status_code == 429 or resp.status_code >= 500:
-            espera = 2 ** i * 5
-            print(f"HTTP {resp.status_code}, nova tentativa em {espera}s")
-            time.sleep(espera)
-            continue
-        resp.raise_for_status()
-        return resp
-    raise RuntimeError(f"API falhou após {tentativas} tentativas")
+        try:
+            # (conexão, leitura): nunca fica pendurado esperando a API
+            resp = requests.get(API_URL, params=params, timeout=(10, 30))
+        except requests.exceptions.RequestException as erro:
+            print(f"Tentativa {i + 1}: {type(erro).__name__}", flush=True)
+            resp = None
+        if resp is not None and resp.status_code < 400:
+            return resp
+        if resp is not None and resp.status_code not in (429,) and resp.status_code < 500:
+            resp.raise_for_status()
+        espera = min(60, 5 * 2 ** i)
+        if time.time() - inicio_chamada + espera > prazo_total_s:
+            break
+        codigo = resp.status_code if resp is not None else "sem resposta"
+        print(f"Tentativa {i + 1}: {codigo}, nova tentativa em {espera}s", flush=True)
+        time.sleep(espera)
+    raise RuntimeError(f"API não respondeu em {prazo_total_s}s ({tentativas} tentativas)")
 
 
 resposta = chamar_api(params)
