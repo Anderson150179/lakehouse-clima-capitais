@@ -1,0 +1,74 @@
+bundle:
+  name: lakehouse-clima-capitais
+
+variables:
+  catalog:
+    description: Catálogo do Unity Catalog usado pelo projeto
+    default: clima_brasil
+  ano:
+    description: Ano extraído da API
+    default: "2025"
+
+targets:
+  dev:
+    mode: development
+    default: true
+
+resources:
+  jobs:
+    pipeline_clima_capitais:
+      name: pipeline-clima-capitais
+      max_concurrent_runs: 1
+
+      # Parâmetros do Job: chegam a todos os notebooks como widgets de mesmo nome.
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: ano
+          default: ${var.ano}
+
+      tasks:
+        - task_key: setup
+          notebook_task:
+            notebook_path: ./notebooks/00_setup.py
+
+        # Uma execução da extração por UF (fatia). Parâmetro de task: uf.
+        - task_key: extracao_landing
+          depends_on:
+            - task_key: setup
+          for_each_task:
+            inputs: '["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"]'
+            concurrency: 4
+            task:
+              task_key: extracao_landing_uf
+              notebook_task:
+                notebook_path: ./notebooks/01_extracao_landing.py
+                base_parameters:
+                  uf: "{{input}}"
+
+        # Mesmo notebook Bronze para todas as fatias. concurrency 1 evita duas
+        # escritas criando a tabela Bronze ao mesmo tempo na primeira execução.
+        - task_key: bronze
+          depends_on:
+            - task_key: extracao_landing
+          for_each_task:
+            inputs: '["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"]'
+            concurrency: 1
+            task:
+              task_key: bronze_uf
+              notebook_task:
+                notebook_path: ./notebooks/02_bronze.py
+                base_parameters:
+                  uf: "{{input}}"
+
+        - task_key: silver
+          depends_on:
+            - task_key: bronze
+          notebook_task:
+            notebook_path: ./notebooks/03_silver.py
+
+        - task_key: gold
+          depends_on:
+            - task_key: silver
+          notebook_task:
+            notebook_path: ./notebooks/04_gold.py
