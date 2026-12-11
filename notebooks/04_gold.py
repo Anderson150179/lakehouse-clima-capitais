@@ -18,6 +18,14 @@
 
 from pyspark.sql import functions as F
 
+
+def comentar_colunas(tabela, comentarios):
+    """CTAS não aceita COMMENT por coluna aqui: aplica depois, coluna a coluna."""
+    for coluna, texto in comentarios.items():
+        texto = texto.replace("'", "\\'")
+        spark.sql(f"ALTER TABLE {tabela} ALTER COLUMN {coluna} COMMENT '{texto}'")
+
+
 dbutils.widgets.text("catalog", "clima_brasil")
 dbutils.widgets.text("ano", "2025")
 catalog = dbutils.widgets.get("catalog")
@@ -34,20 +42,7 @@ g2 = f"{catalog}.gold.clima_mensal_por_regiao"
 # COMMAND ----------
 
 spark.sql(f"""
-CREATE OR REPLACE TABLE {g1} (
-  ano                    COMMENT 'Ano analisado',
-  uf                     COMMENT 'UF da capital',
-  cidade                 COMMENT 'Capital',
-  regiao                 COMMENT 'Região do IBGE',
-  dias_com_dados         COMMENT 'Dias da capital na Silver',
-  precipitacao_total_mm  COMMENT 'Soma da precipitação diária no ano (mm)',
-  dias_com_chuva         COMMENT 'Dias com precipitação >= 1 mm',
-  dias_chuva_forte       COMMENT 'Dias com precipitação >= 50 mm',
-  maior_chuva_dia_mm     COMMENT 'Maior precipitação em um único dia (mm)',
-  dias_calor_extremo     COMMENT 'Dias com temperatura máxima >= 35 °C',
-  temp_max_ano_c         COMMENT 'Maior temperatura máxima do ano (°C)',
-  ranking_chuva          COMMENT '1 = capital com mais chuva acumulada no ano'
-)
+CREATE OR REPLACE TABLE {g1}
 COMMENT 'Gold: chuva e calor por capital no ano. Responde: quais capitais concentraram mais chuva forte e calor?'
 AS
 SELECT
@@ -65,6 +60,22 @@ WHERE YEAR(data) = {ano}
 GROUP BY uf, cidade, regiao
 """)
 
+COMENTARIOS_G1 = {
+    "ano": "Ano analisado",
+    "uf": "UF da capital",
+    "cidade": "Capital",
+    "regiao": "Região do IBGE",
+    "dias_com_dados": "Dias da capital na Silver",
+    "precipitacao_total_mm": "Soma da precipitação diária no ano (mm)",
+    "dias_com_chuva": "Dias com precipitação >= 1 mm",
+    "dias_chuva_forte": "Dias com precipitação >= 50 mm",
+    "maior_chuva_dia_mm": "Maior precipitação em um único dia (mm)",
+    "dias_calor_extremo": "Dias com temperatura máxima >= 35 °C",
+    "temp_max_ano_c": "Maior temperatura máxima do ano (°C)",
+    "ranking_chuva": "1 = capital com mais chuva acumulada no ano",
+}
+comentar_colunas(g1, COMENTARIOS_G1)
+
 display(spark.table(g1).orderBy("ranking_chuva"))
 
 # COMMAND ----------
@@ -74,18 +85,7 @@ display(spark.table(g1).orderBy("ranking_chuva"))
 # COMMAND ----------
 
 spark.sql(f"""
-CREATE OR REPLACE TABLE {g2} (
-  regiao                        COMMENT 'Região do IBGE',
-  mes                           COMMENT 'Primeiro dia do mês',
-  capitais                      COMMENT 'Capitais da região com dados no mês',
-  registros                     COMMENT 'Linhas (capital x dia) da Silver somadas no mês',
-  precipitacao_total_mm         COMMENT 'Soma da precipitação de todas as capitais da região no mês (mm)',
-  precipitacao_media_capital_mm COMMENT 'precipitacao_total_mm / capitais: chuva média de uma capital da região no mês',
-  temp_max_media_c              COMMENT 'Média das máximas diárias (°C), ignorando linhas com dq_temp_fora_faixa',
-  temp_min_media_c              COMMENT 'Média das mínimas diárias (°C), ignorando linhas com dq_temp_fora_faixa',
-  dias_chuva_forte              COMMENT 'Soma de (capital x dia) com precipitação >= 50 mm',
-  dias_calor_extremo            COMMENT 'Soma de (capital x dia) com máxima >= 35 °C'
-)
+CREATE OR REPLACE TABLE {g2}
 COMMENT 'Gold: chuva e temperatura mensal por região. Responde: como chuva e calor variaram ao longo do ano em cada região?'
 AS
 SELECT
@@ -103,6 +103,20 @@ FROM {silver}
 WHERE YEAR(data) = {ano}
 GROUP BY regiao, DATE_TRUNC('MONTH', data)
 """)
+
+COMENTARIOS_G2 = {
+    "regiao": "Região do IBGE",
+    "mes": "Primeiro dia do mês",
+    "capitais": "Capitais da região com dados no mês",
+    "registros": "Linhas (capital x dia) da Silver somadas no mês",
+    "precipitacao_total_mm": "Soma da precipitação de todas as capitais da região no mês (mm)",
+    "precipitacao_media_capital_mm": "precipitacao_total_mm / capitais: chuva média de uma capital da região no mês",
+    "temp_max_media_c": "Média das máximas diárias (°C), ignorando linhas com dq_temp_fora_faixa",
+    "temp_min_media_c": "Média das mínimas diárias (°C), ignorando linhas com dq_temp_fora_faixa",
+    "dias_chuva_forte": "Soma de (capital x dia) com precipitação >= 50 mm",
+    "dias_calor_extremo": "Soma de (capital x dia) com máxima >= 35 °C",
+}
+comentar_colunas(g2, COMENTARIOS_G2)
 
 display(spark.table(g2).orderBy("regiao", "mes"))
 
