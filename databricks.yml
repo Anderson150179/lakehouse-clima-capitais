@@ -38,7 +38,7 @@ resources:
             - task_key: setup
           for_each_task:
             inputs: '["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"]'
-            concurrency: 4
+            concurrency: 2  # respeita o limite por minuto da Open-Meteo
             task:
               task_key: extracao_landing_uf
               notebook_task:
